@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>西武バス</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=JetBrains+Mono:wght@500;700&display=swap');
+:root {
+  --bg:#0b0f18;--surf:#141922;--card:#1a2030;--brd:#252e42;
+  --navy:#1c3d7a;--blue:#2d5fc4;--blue-l:#4a80e8;
+  --green:#22c55e;--green-d:#14532d;
+  --yellow:#fbbf24;--red:#ef4444;
+  --txt:#e8edf5;--muted:#6b7a99;
+  --ja:'Noto Sans JP',sans-serif;--mono:'JetBrains Mono',monospace;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--txt);font-family:var(--ja);max-width:430px;margin:0 auto;min-height:100vh;overflow-x:hidden}
+
+/* ヘッダー */
+.hdr{background:linear-gradient(180deg,#1c3d7a 0%,#141922 100%);padding:14px 16px 12px;border-bottom:1px solid var(--navy)}
+.hdr-row{display:flex;align-items:center;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:10px}
+.brand-icon{width:38px;height:38px;background:white;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:22px}
+.brand h1{font-size:15px;font-weight:700;letter-spacing:.04em}
+.brand p{font-size:10px;color:#7aaad8;margin-top:1px}
+.demo-badge{background:rgba(251,191,36,.15);border:1px solid rgba(251,191,36,.4);border-radius:20px;padding:4px 12px;font-size:11px;font-weight:700;color:var(--yellow);display:flex;align-items:center;gap:5px}
+.demo-dot{width:7px;height:7px;border-radius:50%;background:var(--yellow);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+/* フォーム */
+.form-wrap{padding:14px 16px 12px;background:var(--surf);border-bottom:1px solid var(--brd)}
+.stop-pair{position:relative;margin-bottom:10px}
+.stop-field{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--brd);border-radius:11px;padding:11px 14px;transition:border-color .2s;position:relative}
+.stop-field:focus-within{border-color:var(--blue-l)}
+.stop-field+.stop-field{margin-top:8px}
+.stop-icon{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0}
+.si-from{background:rgba(45,95,196,.3);border:1.5px solid var(--blue-l)}
+.si-to{background:rgba(34,197,94,.2);border:1.5px solid var(--green)}
+.stop-field label{font-size:10px;color:var(--muted);letter-spacing:.06em;white-space:nowrap}
+.stop-field input{flex:1;background:none;border:none;outline:none;color:var(--txt);font-size:14px;font-weight:500;font-family:var(--ja);min-width:0}
+.stop-field input::placeholder{color:var(--muted);font-size:13px;font-weight:400}
+.btn-gps{background:none;border:none;font-size:18px;cursor:pointer;padding:2px;opacity:.7;flex-shrink:0}
+.btn-gps:active{opacity:1}
+.swap-btn{position:absolute;right:14px;top:50%;transform:translateY(-50%);width:28px;height:28px;background:var(--surf);border:1px solid var(--brd);border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:14px;z-index:5}
+.btn-search{width:100%;background:linear-gradient(135deg,var(--blue),var(--navy));border:none;border-radius:13px;padding:15px;color:white;font-size:16px;font-weight:700;font-family:var(--ja);cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 4px 20px rgba(45,95,196,.4)}
+.btn-search:active{opacity:.85}
+
+/* サジェスト */
+.suggest-wrap{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:500}
+.suggest-list{display:none;background:var(--card);border:1px solid var(--blue-l);border-radius:10px;max-height:220px;overflow-y:auto;box-shadow:0 8px 24px rgba(0,0,0,.6)}
+.suggest-list.open{display:block}
+.suggest-item{padding:10px 14px;font-size:13px;cursor:pointer;border-bottom:1px solid var(--brd);display:flex;align-items:center;gap:8px}
+.suggest-item:last-child{border-bottom:none}
+.suggest-item.active,.suggest-item:active{background:rgba(74,128,232,.2)}
+.suggest-item mark{background:none;color:var(--blue-l);font-weight:700}
+.suggest-empty{padding:12px 14px;font-size:12px;color:var(--muted);text-align:center}
+
+/* クイックエリア */
+.quick-section{padding:12px 16px 0}
+.quick-label{font-size:10px;color:var(--muted);letter-spacing:.07em;margin-bottom:8px}
+.quick-list{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+.quick-item{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--brd);border-radius:10px;padding:10px 12px;cursor:pointer}
+.quick-item:active{border-color:var(--blue-l)}
+.quick-item-route{font-size:13px;font-weight:500}
+.quick-item-meta{font-size:10px;color:var(--muted);margin-top:2px}
+
+/* 地図 */
+.map-section{display:none;border-bottom:1px solid var(--brd)}
+.map-section.visible{display:block}
+.map-header{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:var(--surf);border-bottom:1px solid var(--brd);font-size:11px;color:var(--muted)}
+.map-header strong{color:var(--txt)}
+.btn-center{background:var(--navy);border:1px solid var(--blue-l);border-radius:6px;padding:4px 10px;color:#a8c8f0;font-size:11px;cursor:pointer;font-family:var(--ja)}
+#busMap{width:100%;height:360px}
+.leaflet-tile{filter:brightness(.85) saturate(.7) hue-rotate(180deg) invert(1)}
+.leaflet-container{background:#0b0f18}
+.bus-map-icon{background:var(--blue);border:2px solid white;border-radius:8px;padding:2px 6px;font-size:13px;display:flex;align-items:center;gap:3px;box-shadow:0 2px 8px rgba(0,0,0,.6);white-space:nowrap}
+.bus-map-label{font-size:10px;color:white;font-weight:700;font-family:var(--ja)}
+.bus-map-icon.warn{background:var(--yellow)}.bus-map-icon.warn .bus-map-label{color:#1a1000}
+.bus-map-icon.late{background:var(--red)}
+.stop-dot-from,.stop-dot-to{width:18px;height:18px;border-radius:50%;border:2px solid white;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:white;box-shadow:0 2px 6px rgba(0,0,0,.5)}
+.stop-dot-from{background:var(--blue)}.stop-dot-to{background:var(--green)}
+
+/* 結果 */
+.results{padding:12px 16px 90px;display:none}
+.demo-bar{background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.3);border-radius:10px;padding:10px 14px;margin-bottom:12px;display:flex;align-items:center;gap:10px}
+.route-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.route-title{font-size:13px;color:var(--muted)}
+.btn-fav{background:none;border:1px solid var(--brd);border-radius:8px;padding:5px 12px;color:var(--muted);font-size:13px;cursor:pointer;font-family:var(--ja)}
+.btn-fav.on{color:var(--yellow);border-color:rgba(251,191,36,.4)}
+
+/* バスカード */
+.route-card{background:var(--card);border:1px solid var(--brd);border-radius:14px;margin-bottom:14px;overflow:hidden}
+.rc-head{background:var(--navy);padding:10px 14px;display:flex;align-items:center;justify-content:space-between}
+.rc-line{font-size:14px;font-weight:700}
+.rc-dest{font-size:12px;color:#a8c8f0}
+.progress-section{padding:14px;border-bottom:1px solid var(--brd)}
+.prog-label{font-size:10px;color:var(--muted);margin-bottom:10px;display:flex;justify-content:space-between;align-items:center}
+.delay-chip{border-radius:4px;padding:2px 7px;font-size:10px;font-weight:700}
+.chip-ok{background:rgba(34,197,94,.15);color:var(--green)}
+.chip-warn{background:rgba(251,191,36,.15);color:var(--yellow)}
+.chip-late{background:rgba(239,68,68,.15);color:var(--red)}
+.prog-track{position:relative;height:36px;display:flex;align-items:center}
+.prog-line{position:absolute;left:0;right:0;top:50%;height:3px;background:var(--brd);border-radius:2px;transform:translateY(-50%)}
+.prog-fill{position:absolute;left:0;top:50%;height:3px;border-radius:2px;background:linear-gradient(90deg,var(--blue),var(--blue-l));transform:translateY(-50%)}
+.ps-dot{position:absolute;width:10px;height:10px;border-radius:50%;background:var(--brd);border:2px solid var(--surf);z-index:2;transform:translateX(-50%)}
+.ps-dot.board{background:var(--blue-l);border-color:white;box-shadow:0 0 0 3px rgba(74,128,232,.3)}
+.ps-dot.alight{background:var(--green);border-color:white;box-shadow:0 0 0 3px rgba(34,197,94,.3)}
+.ps-label{position:absolute;top:14px;left:50%;transform:translateX(-50%);font-size:9px;white-space:nowrap;color:var(--muted);text-align:center}
+.ps-dot.board .ps-label,.ps-dot.alight .ps-label{color:var(--txt);font-weight:700}
+.bus-pos{position:absolute;top:50%;font-size:20px;transform:translate(-50%,-50%);z-index:10;filter:drop-shadow(0 2px 4px rgba(0,0,0,.6))}
+.eta-section{padding:14px}
+.eta-title{font-size:10px;color:var(--muted);margin-bottom:10px}
+.eta-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.eta-box{background:var(--surf);border:1px solid var(--brd);border-radius:10px;padding:11px 12px}
+.eta-box.from{border-color:rgba(74,128,232,.5)}.eta-box.to{border-color:rgba(34,197,94,.4)}
+.eta-lbl{font-size:10px;margin-bottom:5px}
+.eta-box.from .eta-lbl{color:var(--blue-l)}.eta-box.to .eta-lbl{color:var(--green)}
+.eta-stop{font-size:12px;font-weight:700;margin-bottom:6px}
+.eta-time{font-family:var(--mono);font-size:22px;font-weight:700}
+.eta-box.from .eta-time{color:var(--blue-l)}.eta-box.to .eta-time{color:var(--green)}
+.eta-sub{font-size:11px;color:var(--muted);margin-top:3px}
+.upcoming-section{padding:12px 14px}
+.up-title{font-size:10px;color:var(--muted);margin-bottom:8px}
+.up-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid rgba(37,46,66,.6)}
+.up-row:last-child{border-bottom:none}
+.up-time{font-family:var(--mono);font-size:15px;font-weight:700;min-width:46px}
+.up-time.next{color:var(--green)}.up-time.coming{color:var(--txt)}.up-time.past{color:var(--muted)}
+.up-dest{flex:1;font-size:12px}
+.up-eta{font-family:var(--mono);font-size:12px;background:var(--green-d);color:var(--green);border-radius:6px;padding:2px 8px}
+.up-eta.soon{background:rgba(239,68,68,.2);color:var(--red)}
+
+/* 状態 */
+.state-box{text-align:center;padding:40px 20px;color:var(--muted);font-size:13px}
+.state-box .ico{font-size:42px;margin-bottom:12px}
+.state-box h3{font-size:15px;font-weight:700;color:var(--txt);margin-bottom:6px}
+.loading-wrap{display:flex;flex-direction:column;align-items:center;gap:14px;padding:40px}
+.spinner{width:36px;height:36px;border:3px solid var(--brd);border-top-color:var(--blue-l);border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* 更新バー */
+.update-bar{display:none;text-align:center;font-size:11px;color:var(--muted);padding:7px 16px;border-top:1px solid var(--brd);background:var(--surf)}
+
+/* FAB */
+.fab{display:none;position:fixed;bottom:24px;right:20px;z-index:200}
+.fab-btn{width:52px;height:52px;border-radius:50%;background:linear-gradient(135deg,#14532d,#166534);border:1.5px solid var(--green);color:var(--green);font-size:22px;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 16px rgba(34,197,94,.4)}
+.fab-btn:active{transform:scale(.9)}
+.fab-btn.spin{animation:spin .7s linear infinite}
+
+/* GPS モーダル */
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:600;display:none;align-items:flex-end;justify-content:center}
+.overlay.open{display:flex}
+.sheet{background:var(--surf);border-radius:18px 18px 0 0;width:100%;max-width:430px;padding:20px 16px 32px;border-top:1px solid var(--brd)}
+.sheet-title{font-size:15px;font-weight:700;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center}
+.btn-close{background:none;border:none;color:var(--muted);font-size:22px;cursor:pointer}
+.gps-list{display:flex;flex-direction:column;gap:6px;max-height:260px;overflow-y:auto}
+.gps-item{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--brd);border-radius:10px;padding:11px 14px;cursor:pointer}
+.gps-item:active{border-color:var(--blue-l)}
+.gps-dist{font-size:10px;color:var(--muted);white-space:nowrap}
+
+/* トースト */
+.toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:var(--blue);color:white;padding:9px 20px;border-radius:24px;font-size:13px;font-weight:500;z-index:700;pointer-events:none;white-space:nowrap;animation:tin .25s ease,tout .3s ease 2.2s forwards}
+@keyframes tin{from{opacity:0;transform:translate(-50%,10px)}to{opacity:1;transform:translate(-50%,0)}}
+@keyframes tout{to{opacity:0}}
+</style>
+</head>
+<body>
+
+<header class="hdr">
+  <div class="hdr-row">
+    <div class="brand">
+      <div class="brand-icon">🚌</div>
+      <div><h1>西武バス</h1><p>SEIBU BUS REALTIME</p></div>
+    </div>
+    <div class="demo-badge"><div class="demo-dot"></div>DEMO</div>
+  </div>
+</header>
+
+<div class="form-wrap">
+  <div class="stop-pair">
+    <div class="stop-field">
+      <div class="stop-icon si-from">🟦</div>
+      <div style="flex:1;min-width:0">
+        <label>乗る停留所</label>
+        <input id="fromStop" type="text" placeholder="例：所沢駅" autocomplete="off">
+      </div>
+      <button class="btn-gps" onclick="openGps('from')">📍</button>
+    </div>
+    <div class="suggest-wrap"><div class="suggest-list" id="fromSuggest"></div></div>
+    <button class="swap-btn" onclick="swapStops()">⇅</button>
+    <div class="stop-field" style="margin-top:8px">
+      <div class="stop-icon si-to">🟩</div>
+      <div style="flex:1;min-width:0">
+        <label>降りる停留所</label>
+        <input id="toStop" type="text" placeholder="例：航空公園駅" autocomplete="off">
+      </div>
+      <button class="btn-gps" onclick="openGps('to')">📍</button>
+    </div>
+    <div class="suggest-wrap"><div class="suggest-list" id="toSuggest"></div></div>
+  </div>
+  <button class="btn-search" onclick="doSearch()">🔍 バスを検索する</button>
+</div>
+
+<div id="quickArea"></div>
+
+<div class="map-section" id="mapSection">
+  <div class="map-header">
+    <span>📍 <strong>走行位置マップ</strong></span>
+    <button class="btn-center" onclick="centerMap()">全体表示</button>
+  </div>
+  <div id="busMap"></div>
+</div>
+
+<div class="results" id="results"></div>
+
+<div class="update-bar" id="updateBar">
+  最終更新: <span id="lastUpdate">―</span> &nbsp;／&nbsp; 30秒ごと自動更新
+</div>
+
+<div class="fab" id="fab">
+  <button class="fab-btn" id="fabBtn" onclick="doRefresh()">🔄</button>
+</div>
+
+<div class="overlay" id="gpsOverlay" onclick="closeGps(event)">
+  <div class="sheet">
+    <div class="sheet-title">
+      <span>📍 近くの停留所</span>
+      <button class="btn-close" onclick="closeGps()">×</button>
+    </div>
+    <div class="gps-list" id="gpsList"></div>
+  </div>
+</div>
+
+<script>
+/* ── 停留所データ ── */
+const STOPS_RAW = [
+  ['所沢駅','しょざわえき'],['所沢駅東口','しょざわえきひがしぐち'],['所沢駅西口','しょざわえきにしぐち'],['所沢バスターミナル','しょざわばすたーみなる'],
+  ['航空公園駅','こうくうこうえんえき'],['航空公園駅東口','こうくうこうえんえきひがしぐち'],['狭山市駅','さやましえき'],['入間市駅','いるましえき'],['入間市駅北口','いるましえききたぐち'],
+  ['武蔵藤沢駅','むさしふじさわえき'],['稲荷山公園駅','いなりやまこうえんえき'],['元加治駅','もとかじえき'],['仏子駅','ぶしえき'],['金子駅','かねこえき'],
+  ['池袋駅','いけぶくろえき'],['池袋駅東口','いけぶくろえきひがしぐち'],['池袋駅西口','いけぶくろえきにしぐち'],['椎名町駅','しいなまちえき'],['東長崎駅','ひがしながさきえき'],
+  ['江古田駅','えこだえき'],['桜台駅','さくらだいえき'],['練馬駅','ねりまえき'],['中村橋駅','なかむらばしえき'],['富士見台駅','ふじみだいえき'],
+  ['石神井公園駅','しゃくじいこうえんえき'],['大泉学園駅','おおいずみがくえんえき'],['保谷駅','ほうやえき'],['ひばりヶ丘駅','ひばりがおかえき'],
+  ['東久留米駅','ひがしくるめえき'],['清瀬駅','きよせえき'],['秋津駅','あきつえき'],['小手指駅','こてさしえき'],['西所沢駅','にししょざわえき'],
+  ['西武球場前駅','せいぶきゅうじょうまええき'],['下山口駅','しもやまぐちえき'],['西武秩父駅','せいぶちちぶえき'],
+  ['西武新宿駅','せいぶしんじゅくえき'],['高田馬場駅','たかだのばばえき'],['下落合駅','しもおちあいえき'],['中井駅','なかいえき'],['新井薬師前駅','あらいやくしまええき'],
+  ['沼袋駅','ぬまぶくろえき'],['野方駅','のがたえき'],['都立家政駅','とりつかせいえき'],['鷺ノ宮駅','さぎのみやえき'],['下井草駅','しもいぐさえき'],
+  ['井荻駅','いおぎえき'],['上井草駅','かみいぐさえき'],['上石神井駅','かみしゃくじいえき'],['武蔵関駅','むさしせきえき'],['東伏見駅','ひがしふしみえき'],
+  ['西武柳沢駅','せいぶやなぎさわえき'],['田無駅','たなしえき'],['花小金井駅','はなこがねいえき'],['小平駅','こだいらえき'],['久米川駅','くめがわえき'],
+  ['東村山駅','ひがしむらやまえき'],['新所沢駅','しんしょざわえき'],['南入曽','みなみいりそ'],['新狭山駅','しんさやまえき'],['本川越駅','ほんかわごええき'],
+  ['萩山駅','はぎやまえき'],['小川駅','おがわえき'],['東大和市駅','ひがしやまとしえき'],['玉川上水駅','たまがわじょうすいえき'],['武蔵砂川駅','むさしすながわえき'],
+  ['西武立川駅','せいぶたちかわえき'],['多摩湖駅','たまこえき'],['西武遊園地駅','せいぶゆうえんちえき'],
+  ['所沢市役所','しょざわしやくしょ'],['所沢市民文化センター','しょざわしみんぶんかせんたー'],['所沢図書館','しょざわとしょかん'],['所沢警察署','しょざわけいさつしょ'],
+  ['狭山市役所','さやましやくしょ'],['入間市役所','いるましやくしょ'],['入間市文化会館','いるましぶんかかいかん'],
+  ['西武ドーム','せいぶどーむ'],['プロペ通り','ぷろぺどおり'],['ところざわサクラタウン','ところざわさくらたうん'],
+  ['新所沢駅東口','しんしょざわえきひがしぐち'],['新所沢駅西口','しんしょざわえきにしぐち'],['小手指駅南口','こてさしえきみなみぐち'],['小手指駅北口','こてさしえききたぐち'],
+  ['東飯能駅','ひがしはんのうえき'],['飯能駅','はんのうえき'],['飯能駅北口','はんのうえききたぐち'],['飯能市役所','はんのうしやくしょ'],
+  ['宮寺','みやでら'],['宮寺三丁目','みやでらさんちょうめ'],['三ヶ島','みかじま'],['三ヶ島工業団地','みかじまこうぎょうだんち'],
+  ['武蔵野台駅','むさしのだいえき'],['多磨霊園','たまれいえん'],['是政駅','これまさえき'],['白糸台駅','しらいとだいえき'],
+  ['石神井公園','しゃくじいこうえん'],['石神井台','しゃくじいだい'],['大泉学園町','おおいずみがくえんまち'],['保谷駅南口','ほうやえきみなみぐち'],
+  ['新秋津駅','しんあきつえき'],['秋津町','あきつまち'],['東所沢駅','ひがししょざわえき'],
+  ['志木駅','しきえき'],['和光市駅','わこうしえき'],['朝霞駅','あさかえき'],['朝霞台駅','あさかだいえき'],['新座駅','にいざえき'],
+  ['北朝霞駅','きたあさかえき'],['川越駅','かわごええき'],['川越市駅','かわごえしえき'],['本川越','ほんかわごえ'],
+  ['南大塚駅','みなみおおつかえき'],['上福岡駅','かみふくおかえき'],['ふじみ野駅','ふじみのえき'],['鶴瀬駅','つるせえき'],['みずほ台駅','みずほだいえき'],
+  ['柳瀬川駅','やなせがわえき'],['金山町','かなやまちょう'],['東所沢和田','ひがししょざわわだ'],
+  ['所沢中央病院','しょざわちゅうおうびょういん'],['防衛医科大学病院','ぼうえいいかだいがくびょういん'],['埼玉医大','さいたまいだい'],['狭山病院','さやまびょういん'],
+  ['入間川','いるまがわ'],['入間川団地','いるまがわだんち'],['泉町','いずみちょう'],['泉町一丁目','いずみちょういちょうめ'],['六道の辻','ろくどうのつじ'],
+  ['石神井警察署','しゃくじいけいさつしょ'],['谷原','やはら'],['谷原一丁目','やはらいちょうめ'],['関町北','せきまちきた'],['関町南','せきまちみなみ'],
+  ['三鷹台駅','みたかだいえき'],['武蔵境駅','むさしさかいえき'],['境南町','さかいみなみちょう'],['武蔵野市役所','むさしのしやくしょ'],
+  ['武蔵小金井駅','むさしこがねいえき'],['武蔵小金井駅南口','むさしこがねいえきみなみぐち'],['武蔵小金井駅北口','むさしこがねいえききたぐち'],
+  ['本町二丁目（小金井市）','ほんちょうにちょうめ'],['本町四丁目','ほんちょうよんちょうめ'],['桜町病院','さくらまちびょういん'],['小金井橋','こがねいばし'],
+  ['貫井橋','ぬくいばし'],['御幸町西','みゆきちょうにし'],['日立国際電気前','ひたちこくさいでんきまえ'],
+  ['回田本通り','まわりたほんどおり'],['回田町','まわりたちょう'],['小平団地中央','こだいらだんちちゅうおう'],
+  ['鈴木町一丁目','すずきちょういちょうめ'],['官舎前','かんしゃまえ'],['共済住宅前','きょうさいじゅうたくまえ'],['鈴の木台','すずのきだい'],
+  ['若葉住宅','わかばじゅうたく'],['花小金井西団地','はなこがねいにしだんち'],['嘉悦大学入口','かえつだいがくいりぐち'],
+  ['花小金井駅南口','はなこがねいえきみなみぐち'],['花小金井駅北口','はなこがねいえききたぐち'],['花小金井五丁目','はなこがねいごちょうめ'],
+  ['小金井公園北','こがねいこうえんきた'],['小金井公園西口','こがねいこうえんにしぐち'],['日生住宅','にっせいじゅうたく'],
+  ['御成橋','おなりばし'],['前沢宿','まえざわじゅく'],['錦城高校前','きんじょうこうこうまえ'],
+  ['本多三丁目','ほんださんちょうめ'],['本多一丁目','ほんだいちょうめ'],
+  ['貫井南町','ぬくいみなみちょう'],['貫井北町','ぬくいきたちょう'],['野川','のがわ'],['昭和病院','しょうわびょういん'],
+  ['花小金井駅入口','はなこがねいえきいりぐち'],['西団地','にしだんち'],['久留米西団地','くるめにしだんち'],['滝山営業所','たきやまえいぎょうしょ'],
+  ['小平営業所','こだいらえいぎょうしょ'],['小平駅南口','こだいらえきみなみぐち'],['小平駅北口','こだいらえききたぐち'],
+  ['ひばりヶ丘駅北口','ひばりがおかえききたぐち'],['ひばりヶ丘駅南口','ひばりがおかえきみなみぐち'],
+  ['田無駅北口','たなしえききたぐち'],['田無駅南口','たなしえきみなみぐち'],
+  ['東久留米駅西口','ひがしくるめえきにしぐち'],['東久留米駅東口','ひがしくるめえきひがしぐち'],
+  ['清瀬駅南口','きよせえきみなみぐち'],['清瀬駅北口','きよせえききたぐち'],['秋津駅前','あきつえきまえ'],
+];
+const STOPS = [...new Map(STOPS_RAW.map(([n,y])=>[n,{n,y}])).values()]
+  .sort((a,b)=>a.y.localeCompare(b.y,'ja'));
+
+/* ── 主要停留所の座標（GPS用・地図用） ── */
+const STOP_COORDS = {
+  '所沢駅':{lat:35.7986,lng:139.4685},'所沢駅東口':{lat:35.7988,lng:139.4692},
+  '所沢駅西口':{lat:35.7984,lng:139.4678},'所沢バスターミナル':{lat:35.7986,lng:139.4680},
+  '航空公園駅':{lat:35.8052,lng:139.4823},'小手指駅':{lat:35.8185,lng:139.4397},
+  '新所沢駅':{lat:35.8108,lng:139.4591},'西所沢駅':{lat:35.8138,lng:139.4533},
+  '武蔵小金井駅':{lat:35.7009,lng:139.5034},'花小金井駅':{lat:35.7343,lng:139.5021},
+  '小金井公園北':{lat:35.7199,lng:139.5106},'小金井公園西口':{lat:35.7180,lng:139.5089},
+  '日生住宅':{lat:35.7215,lng:139.5120},'小平駅':{lat:35.7283,lng:139.4773},
+  'ひばりヶ丘駅':{lat:35.7685,lng:139.5248},'東久留米駅':{lat:35.7575,lng:139.5319},
+  '田無駅':{lat:35.7387,lng:139.5375},'花小金井駅南口':{lat:35.7340,lng:139.5018},
+  '池袋駅':{lat:35.7295,lng:139.7109},'練馬駅':{lat:35.7358,lng:139.6519},
+  '石神井公園駅':{lat:35.7521,lng:139.6001},'西武球場前駅':{lat:35.8055,lng:139.4254},
+  '飯能駅':{lat:35.8569,lng:139.3370},'狭山市駅':{lat:35.8524,lng:139.4121},
+  '入間市駅':{lat:35.8362,lng:139.3912},'所沢市役所':{lat:35.7990,lng:139.4715},
+  '航空公園駅東口':{lat:35.8055,lng:139.4830},'昭和病院':{lat:35.7248,lng:139.5001},
+  '武蔵関駅':{lat:35.7428,lng:139.5821},'東伏見駅':{lat:35.7388,lng:139.5659},
+  '西武柳沢駅':{lat:35.7380,lng:139.5530},'久米川駅':{lat:35.7538,lng:139.4620},
+  '東村山駅':{lat:35.7573,lng:139.4688},'東大和市駅':{lat:35.7464,lng:139.4317},
+  '玉川上水駅':{lat:35.7389,lng:139.4181},'小平駅南口':{lat:35.7280,lng:139.4770},
+};
+function getCoord(name){
+  if(STOP_COORDS[name])return STOP_COORDS[name];
+  const k=Object.keys(STOP_COORDS).find(k=>name.startsWith(k)||k.startsWith(name));
+  return k?STOP_COORDS[k]:null;
+}
+
+/* ── 状態 ── */
+let lastFrom='', lastTo='';
+let autoTimer=null;
+let map=null, busMarkers=[], stopMarkers=[], polylines=[];
+let sfIdx={from:-1,to:-1};
+let debTimer=null;
+let gpsTarget='from';
+let history2=JSON.parse(localStorage.getItem('seibu_h')||'[]');
+let favorites=JSON.parse(localStorage.getItem('seibu_f')||'[]');
+
+/* ── サジェスト ── */
+function onInput(id){
+  clearTimeout(debTimer);
+  debTimer=setTimeout(()=>renderSuggest(id),120);
+}
+function renderSuggest(id){
+  const inp=document.getElementById(id);
+  const lid=id==='fromStop'?'fromSuggest':'toSuggest';
+  const list=document.getElementById(lid);
+  const q=inp.value.trim();
+  const matched=q?STOPS.filter(s=>s.n.includes(q)||s.y.includes(q)).slice(0,20):STOPS.slice(0,20);
+  if(!matched.length){
+    list.innerHTML=`<div class="suggest-empty">「${q}」に一致する停留所がありません</div>`;
+  } else {
+    list.innerHTML=matched.map((s,i)=>{
+      const hl=q?s.n.replace(new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')})`, 'g'),'<mark>$1</mark>'):s.n;
+      return `<div class="suggest-item" id="si-${lid}-${i}" data-val="${s.n}" onmousedown="pickStop('${id}','${lid}','${s.n.replace(/'/g,'\\\'')}')">${hl}</div>`;
+    }).join('');
+  }
+  list.classList.add('open');
+  sfIdx[id==='fromStop'?'from':'to']=-1;
+}
+function hideSuggest(lid){setTimeout(()=>{const l=document.getElementById(lid);if(l){l.classList.remove('open');l.innerHTML=''}},180)}
+function pickStop(id,lid,val){
+  document.getElementById(id).value=val;
+  const l=document.getElementById(lid);l.classList.remove('open');l.innerHTML='';
+  if(id==='fromStop'){setTimeout(()=>{document.getElementById('toStop').focus();renderSuggest('toStop');},50);}
+}
+// キーボード
+function handleKey(e,id){
+  const lid=id==='fromStop'?'fromSuggest':'toSuggest';
+  const list=document.getElementById(lid);
+  const items=list.querySelectorAll('.suggest-item');
+  const key=id==='fromStop'?'from':'to';
+  if(e.key==='ArrowDown'){e.preventDefault();sfIdx[key]=Math.min(sfIdx[key]+1,items.length-1);hlSuggest(items,sfIdx[key]);}
+  else if(e.key==='ArrowUp'){e.preventDefault();sfIdx[key]=Math.max(sfIdx[key]-1,0);hlSuggest(items,sfIdx[key]);}
+  else if(e.key==='Enter'){
+    if(sfIdx[key]>=0&&items[sfIdx[key]]){pickStop(id,lid,items[sfIdx[key]].dataset.val);}
+    else{list.classList.remove('open');doSearch();}
+  }
+  else if(e.key==='Escape')list.classList.remove('open');
+}
+function hlSuggest(items,idx){items.forEach((el,i)=>el.classList.toggle('active',i===idx));if(items[idx])items[idx].scrollIntoView({block:'nearest'});}
+document.getElementById('fromStop').addEventListener('input',()=>onInput('fromStop'));
+document.getElementById('toStop').addEventListener('input',()=>onInput('toStop'));
+document.getElementById('fromStop').addEventListener('focus',()=>renderSuggest('fromStop'));
+document.getElementById('toStop').addEventListener('focus',()=>renderSuggest('toStop'));
+document.getElementById('fromStop').addEventListener('blur',()=>hideSuggest('fromSuggest'));
+document.getElementById('toStop').addEventListener('blur',()=>hideSuggest('toSuggest'));
+document.getElementById('fromStop').addEventListener('keydown',e=>handleKey(e,'fromStop'));
+document.getElementById('toStop').addEventListener('keydown',e=>handleKey(e,'toStop'));
+
+/* ── GPS ── */
+function openGps(target){
+  gpsTarget=target;
+  document.getElementById('gpsList').innerHTML='<div style="text-align:center;padding:20px;color:var(--muted);font-size:13px">📍 位置情報を取得中…</div>';
+  document.getElementById('gpsOverlay').classList.add('open');
+  if(!navigator.geolocation){
+    document.getElementById('gpsList').innerHTML='<div style="text-align:center;padding:20px;color:var(--muted);font-size:13px">位置情報に対応していません</div>';
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(pos=>{
+    const{latitude:lat,longitude:lng}=pos.coords;
+    const R=6371000;
+    const dist=(a,b)=>Math.round(Math.sqrt(((a.lat-lat)*111000)**2+((a.lng-lng)*111000*Math.cos(lat*Math.PI/180))**2));
+    const nearby=Object.entries(STOP_COORDS)
+      .map(([name,c])=>({name,d:dist(c)}))
+      .sort((a,b)=>a.d-b.d).slice(0,10);
+    document.getElementById('gpsList').innerHTML=nearby.map(s=>
+      `<div class="gps-item" data-name="${s.name}" onclick="pickGps(this.dataset.name)">
+        <span>🚏</span>
+        <div style="flex:1"><div style="font-size:13px;font-weight:500">${s.name}</div></div>
+        <span class="gps-dist">${s.d<1000?s.d+'m':(s.d/1000).toFixed(1)+'km'}</span>
+      </div>`).join('');
+  },()=>{
+    document.getElementById('gpsList').innerHTML='<div style="text-align:center;padding:20px;color:var(--muted);font-size:13px">取得できませんでした<br><small>Safariの位置情報を許可してください</small></div>';
+  },{timeout:8000,enableHighAccuracy:true});
+}
+function pickGps(name){
+  document.getElementById(gpsTarget==='from'?'fromStop':'toStop').value=name;
+  closeGps();
+  if(gpsTarget==='from')setTimeout(()=>{document.getElementById('toStop').focus();renderSuggest('toStop');},100);
+}
+function closeGps(e){
+  if(e&&e.target!==document.getElementById('gpsOverlay'))return;
+  document.getElementById('gpsOverlay').classList.remove('open');
+}
+
+/* ── フォーム ── */
+function swapStops(){
+  const f=document.getElementById('fromStop'),t=document.getElementById('toStop');
+  [f.value,t.value]=[t.value,f.value];
+}
+
+/* ── 検索 ── */
+async function doSearch(){
+  const from=document.getElementById('fromStop').value.trim();
+  const to=document.getElementById('toStop').value.trim();
+  if(!from||!to){toast('乗降停留所を両方入力してください');return;}
+  lastFrom=from;lastTo=to;
+  addHistory(from,to);
+  document.getElementById('quickArea').style.display='none';
+  document.getElementById('results').style.display='block';
+  await fetchAndRender(from,to);
+  document.getElementById('fab').style.display='block';
+  document.getElementById('updateBar').style.display='block';
+  if(autoTimer)clearInterval(autoTimer);
+  autoTimer=setInterval(doRefresh,30000);
+}
+async function doRefresh(){
+  if(!lastFrom||!lastTo)return;
+  document.getElementById('fabBtn').classList.add('spin');
+  await fetchAndRender(lastFrom,lastTo);
+  document.getElementById('fabBtn').classList.remove('spin');
+}
+
+/* ── データ取得（デモのみ） ── */
+async function fetchAndRender(from,to){
+  setLoading();
+  await new Promise(r=>setTimeout(r,500));
+  const data=makeDemo(from,to);
+  renderResults(data);
+  await renderMap(data);
+  document.getElementById('lastUpdate').textContent=
+    new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+}
+
+/* ── デモデータ生成 ── */
+const DEMO_LINES=['所15','所16','所17','花12','武13','武16','小50'];
+function makeDemo(from,to){
+  const now=new Date();
+  const add=m=>{const d=new Date(now);d.setMinutes(d.getMinutes()+m);return d;};
+  const fmtT=d=>d.toTimeString().slice(0,5);
+  const fc=getCoord(from)||{lat:35.7986,lng:139.4685};
+  const tc=getCoord(to)||{lat:35.8052,lng:139.4823};
+  const mid1={lat:fc.lat+(tc.lat-fc.lat)*.4,lng:fc.lng+(tc.lng-fc.lng)*.4};
+  const mid2={lat:fc.lat-(tc.lat-fc.lat)*.15,lng:fc.lng-(tc.lng-fc.lng)*.15};
+  const li=Math.abs(Math.round(fc.lat*100))%DEMO_LINES.length;
+  const lj=Math.abs(Math.round(tc.lng*100))%DEMO_LINES.length;
+  return {
+    from,to,
+    fromLat:fc.lat,fromLng:fc.lng,toLat:tc.lat,toLng:tc.lng,
+    buses:[
+      {line:DEMO_LINES[li],dest:to+'行き',delay:0,
+       fromEta:add(4).toISOString(),toEta:add(11).toISOString(),pct:40,
+       busLat:mid1.lat,busLng:mid1.lng,
+       route:[[fc.lat,fc.lng],[mid1.lat,mid1.lng],[tc.lat,tc.lng]],
+       calls:[
+         {name:'前の停留所',eta:add(1).toISOString(),isFrom:false,isTo:false},
+         {name:from,eta:add(4).toISOString(),isFrom:true,isTo:false},
+         {name:'途中停留所',eta:add(7).toISOString(),isFrom:false,isTo:false},
+         {name:to,eta:add(11).toISOString(),isFrom:false,isTo:true},
+       ]},
+      {line:DEMO_LINES[lj],dest:to+'行き',delay:3,
+       fromEta:add(18).toISOString(),toEta:add(26).toISOString(),pct:5,
+       busLat:mid2.lat,busLng:mid2.lng,
+       route:[[mid2.lat,mid2.lng],[fc.lat,fc.lng],[tc.lat,tc.lng]],
+       calls:[
+         {name:from,eta:add(18).toISOString(),isFrom:true,isTo:false},
+         {name:to,eta:add(26).toISOString(),isFrom:false,isTo:true},
+       ]},
+    ],
+    upcoming:[
+      {time:fmtT(add(4)),line:DEMO_LINES[li],dest:to,diff:4},
+      {time:fmtT(add(18)),line:DEMO_LINES[lj],dest:to,diff:18},
+      {time:fmtT(add(33)),line:DEMO_LINES[li],dest:to,diff:33},
+      {time:fmtT(add(48)),line:DEMO_LINES[lj],dest:to,diff:48},
+      {time:fmtT(add(63)),line:DEMO_LINES[li],dest:to,diff:63},
+    ],
+  };
+}
+
+/* ── 地図 ── */
+function initMap(){
+  if(map)return;
+  // 西武バスエリア全体が見える初期表示
+  map=L.map('busMap',{zoomControl:true,attributionControl:false})
+    .setView([35.770,139.490],11);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18}).addTo(map);
+  L.control.attribution({prefix:false})
+    .addAttribution('© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> / <a href="https://project-osrm.org/">OSRM</a>')
+    .addTo(map);
+}
+function clearMap(){
+  busMarkers.forEach(m=>map.removeLayer(m));
+  stopMarkers.forEach(m=>map.removeLayer(m));
+  polylines.forEach(p=>map.removeLayer(p));
+  busMarkers=[];stopMarkers=[];polylines=[];
+}
+function centerMap(){
+  if(!map)return;
+  const all=[...busMarkers,...stopMarkers];
+  if(all.length)map.fitBounds(L.featureGroup(all).getBounds().pad(.25));
+}
+
+// OSRM で実際の道路ルートを取得
+async function fetchRoadRoute(from, to){
+  try {
+    const url=`https://router.project-osrm.org/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson`;
+    const res=await fetch(url);
+    if(!res.ok)return null;
+    const data=await res.json();
+    if(data.code!=='Ok'||!data.routes.length)return null;
+    // GeoJSON座標は [lng,lat] なので [lat,lng] に変換
+    return data.routes[0].geometry.coordinates.map(([lng,lat])=>[lat,lng]);
+  } catch(e){
+    console.warn('OSRM route fetch failed:',e);
+    return null;
+  }
+}
+
+async function renderMap(d){
+  initMap();clearMap();
+  document.getElementById('mapSection').classList.add('visible');
+  const bounds=[];
+
+  if(d.fromLat){
+    const ic=L.divIcon({className:'',html:'<div class="stop-dot-from">乗</div>',iconSize:[18,18],iconAnchor:[9,9]});
+    stopMarkers.push(L.marker([d.fromLat,d.fromLng],{icon:ic}).bindPopup(`<b>${d.from}</b><br>🟦 乗る停留所`).addTo(map));
+    bounds.push([d.fromLat,d.fromLng]);
+  }
+  if(d.toLat){
+    const ic=L.divIcon({className:'',html:'<div class="stop-dot-to">降</div>',iconSize:[18,18],iconAnchor:[9,9]});
+    stopMarkers.push(L.marker([d.toLat,d.toLng],{icon:ic}).bindPopup(`<b>${d.to}</b><br>🟩 降りる停留所`).addTo(map));
+    bounds.push([d.toLat,d.toLng]);
+  }
+
+  // まず停留所マーカーでfitBoundsして地図を表示
+  if(bounds.length===1)map.setView(bounds[0],15);
+  else if(bounds.length>1)map.fitBounds(L.latLngBounds(bounds).pad(.3));
+  setTimeout(()=>map.invalidateSize(),100);
+
+  // OSRM で実道路ルートを取得して描画
+  if(d.fromLat&&d.toLat){
+    const roadCoords=await fetchRoadRoute(
+      {lat:d.fromLat,lng:d.fromLng},
+      {lat:d.toLat,  lng:d.toLng}
+    );
+    if(roadCoords&&roadCoords.length>=2){
+      // 実ルートポリライン
+      polylines.push(L.polyline(roadCoords,{
+        color:'#4a80e8',weight:5,opacity:.8
+      }).addTo(map));
+    } else {
+      // フォールバック：直線
+      polylines.push(L.polyline([[d.fromLat,d.fromLng],[d.toLat,d.toLng]],{
+        color:'#4a80e8',weight:4,opacity:.6,dashArray:'8 4'
+      }).addTo(map));
+    }
+  }
+
+  // バスマーカー
+  for(const b of d.buses){
+    if(b.busLat){
+      const cls=b.delay>=5?'late':b.delay>=1?'warn':'';
+      const ic=L.divIcon({className:'',html:`<div class="bus-map-icon ${cls}">🚌<span class="bus-map-label">${b.line}</span></div>`,iconSize:[64,28],iconAnchor:[32,14]});
+      const eta=b.fromEta?fmtT(b.fromEta):'―';
+      busMarkers.push(L.marker([b.busLat,b.busLng],{icon:ic})
+        .bindPopup(`<b>🚌 ${b.line}</b> ${b.dest}<br>乗車停留所到着予測: <b>${eta}</b>${b.delay?`<br><span style="color:#d97706">⚠️ ${b.delay}分遅延</span>`:''}`)
+        .addTo(map));
+      bounds.push([b.busLat,b.busLng]);
+    }
+  }
+
+  // 全マーカー含めて再フィット
+  setTimeout(()=>{
+    map.invalidateSize();
+    if(bounds.length>1)map.fitBounds(L.latLngBounds(bounds).pad(.25));
+  },300);
+}
+
+/* ── 結果レンダリング ── */
+function renderResults(d){
+  const fav=favorites.some(f=>f.from===d.from&&f.to===d.to);
+  let h=`<div class="demo-bar">
+    <span style="font-size:20px">🎮</span>
+    <div><div style="font-size:12px;font-weight:700;color:var(--yellow)">デモモード</div>
+    <div style="font-size:11px;color:var(--muted)">サンプルデータを表示しています</div></div>
+  </div>
+  <div class="route-header">
+    <div class="route-title">${d.from} → ${d.to}</div>
+    <button class="btn-fav ${fav?'on':''}" data-from="${d.from}" data-to="${d.to}" onclick="toggleFav(this)">${fav?'⭐':'☆'} お気に入り</button>
+  </div>`;
+  for(const b of d.buses)h+=renderCard(b,d.from,d.to);
+  h+=renderUpcoming(d.upcoming,d.from,d.to);
+  document.getElementById('results').innerHTML=h;
+}
+function renderCard(b,from,to){
+  const ft=b.fromEta?fmtT(b.fromEta):'―';
+  const tt=b.toEta?fmtT(b.toEta):'―';
+  const fd=b.fromEta?diffMin(b.fromEta):null;
+  const td=b.toEta?diffMin(b.toEta):null;
+  const fSub=fd!=null?(fd>0?`あと${fd}分`:'まもなく'):'―';
+  const tSub=td!=null?(td>0?`あと${td}分`:'まもなく'):'―';
+  const chip=b.delay===0?'<span class="delay-chip chip-ok">定刻</span>':
+    b.delay<5?`<span class="delay-chip chip-warn">+${b.delay}分遅延</span>`:
+    `<span class="delay-chip chip-late">+${b.delay}分遅延</span>`;
+  const dots=b.calls.map((c,i)=>{
+    const pct=(i/Math.max(b.calls.length-1,1))*100;
+    const cls=c.isFrom?'board':c.isTo?'alight':'';
+    const eta=c.eta?`<br><span style="font-size:8px;color:var(--muted)">${fmtT(c.eta)}</span>`:'';
+    return `<div class="ps-dot ${cls}" style="left:${pct}%;top:50%"><div class="ps-label">${c.name}${eta}</div></div>`;
+  }).join('');
+  const pct=Math.min(b.pct,92);
+  return `<div class="route-card">
+    <div class="rc-head"><span class="rc-line">🚌 ${b.line}</span><span class="rc-dest">${b.dest}</span></div>
+    <div class="progress-section">
+      <div class="prog-label"><span>📍 走行位置</span>${chip}</div>
+      <div class="prog-track">
+        <div class="prog-line"></div>
+        <div class="prog-fill" style="width:${pct}%"></div>
+        <div style="position:absolute;inset:0">${dots}</div>
+        <div class="bus-pos" style="left:${pct}%">🚌</div>
+      </div>
+      <div style="display:flex;justify-content:space-between;margin-top:26px">
+        <span style="font-size:10px;color:var(--blue-l);font-weight:700">🟦 ${from}</span>
+        <span style="font-size:10px;color:var(--green);font-weight:700">${to} 🟩</span>
+      </div>
+    </div>
+    <div class="eta-section">
+      <div class="eta-title">🕐 到着予測時刻</div>
+      <div class="eta-grid">
+        <div class="eta-box from">
+          <div class="eta-lbl">🟦 乗る停留所</div>
+          <div class="eta-stop">${from}</div>
+          <div class="eta-time">${ft}</div>
+          <div class="eta-sub">${fSub}</div>
+        </div>
+        <div class="eta-box to">
+          <div class="eta-lbl">🟩 降りる停留所</div>
+          <div class="eta-stop">${to}</div>
+          <div class="eta-time">${tt}</div>
+          <div class="eta-sub">${tSub}</div>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+function renderUpcoming(rows,from,to){
+  const items=rows.map((r,i)=>{
+    const cls=r.diff<0?'past':i===0?'next':'coming';
+    const eta=r.diff<0?'発車済':r.diff<1?'まもなく':`あと${r.diff}分`;
+    return `<div class="up-row">
+      <div class="up-time ${cls}">${r.time}</div>
+      <div class="up-dest">${r.line} ${r.dest}行</div>
+      ${r.diff>=0?`<div class="up-eta ${r.diff<3?'soon':''}">${eta}</div>`:''}
+    </div>`;
+  }).join('');
+  return `<div class="route-card">
+    <div class="rc-head"><span class="rc-line">🕐 次の便</span><span class="rc-dest">${from} 発</span></div>
+    <div class="upcoming-section"><div class="up-title">直近90分（${to}方面）</div>${items}</div>
+  </div>`;
+}
+function setLoading(){
+  document.getElementById('results').innerHTML=`<div class="loading-wrap"><div class="spinner"></div><span style="color:var(--muted);font-size:13px">検索中…</span></div>`;
+}
+
+/* ── お気に入り・履歴 ── */
+function toggleFav(btn){
+  const from=btn.dataset.from, to=btn.dataset.to;
+  const idx=favorites.findIndex(f=>f.from===from&&f.to===to);
+  if(idx>=0){favorites.splice(idx,1);btn.className='btn-fav';btn.textContent='☆ お気に入り';toast('お気に入りから削除しました');}
+  else{favorites.unshift({from,to});btn.className='btn-fav on';btn.textContent='⭐ お気に入り';toast('⭐ お気に入りに追加しました');}
+  localStorage.setItem('seibu_f',JSON.stringify(favorites));
+  renderQuick();
+}
+function addHistory(from,to){
+  history2=history2.filter(h=>!(h.from===from&&h.to===to));
+  history2.unshift({from,to,date:new Date().toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})});
+  if(history2.length>20)history2.pop();
+  localStorage.setItem('seibu_h',JSON.stringify(history2));
+}
+function applyRoute(from,to){
+  document.getElementById('fromStop').value=from;
+  document.getElementById('toStop').value=to;
+  doSearch();
+}
+function renderQuick(){
+  const el=document.getElementById('quickArea');
+  let h='';
+  if(favorites.length){
+    h+=`<div class="quick-section"><div class="quick-label">⭐ お気に入り</div><div class="quick-list">`;
+    h+=favorites.slice(0,3).map(f=>`<div class="quick-item" data-from="${esc(f.from)}" data-to="${esc(f.to)}" onclick="applyRoute(this.dataset.from,this.dataset.to)"><span>⭐</span><div><div class="quick-item-route">${esc(f.from)} → ${esc(f.to)}</div></div></div>`).join('');
+    h+=`</div></div>`;
+  }
+  if(history2.length){
+    h+=`<div class="quick-section"><div class="quick-label">🕐 最近の検索</div><div class="quick-list">`;
+    h+=history2.slice(0,3).map(r=>`<div class="quick-item" data-from="${esc(r.from)}" data-to="${esc(r.to)}" onclick="applyRoute(this.dataset.from,this.dataset.to)"><span>🕐</span><div><div class="quick-item-route">${esc(r.from)} → ${esc(r.to)}</div><div class="quick-item-meta">${r.date}</div></div></div>`).join('');
+    h+=`</div></div>`;
+  }
+  if(!h)h=`<div class="state-box"><div class="ico">🚏</div><h3>乗降停留所を入力して検索</h3><p>バス停を選んで検索すると<br>地図・走行位置・到着予測を表示します</p></div>`;
+  el.innerHTML=h;
+}
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+
+/* ── ユーティリティ ── */
+function fmtT(iso){try{return new Date(iso).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'});}catch{return '―';}}
+function diffMin(iso){try{return Math.round((new Date(iso)-new Date())/60000);}catch{return null;}}
+function toast(msg){
+  document.querySelectorAll('.toast').forEach(t=>t.remove());
+  const el=document.createElement('div');el.className='toast';el.textContent=msg;
+  document.body.appendChild(el);setTimeout(()=>el.remove(),2700);
+}
+
+/* ── 初期化 ── */
+renderQuick();
+// 起動時から地図を表示（西武バスエリア全体）
+initMap();
+document.getElementById('mapSection').classList.add('visible');
+setTimeout(()=>map.invalidateSize(),200);
+</script>
+</body>
+</html>
